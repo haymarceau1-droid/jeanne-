@@ -27,6 +27,14 @@
 <link rel="apple-touch-startup-image" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="lancement/1290x2796.png">
 <link rel="apple-touch-startup-image" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="lancement/1320x2868.png">
 <link rel="preload" href="fonts/playwrite.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+// Avant le premier affichage, pour ne pas voir la mauvaise couleur passer.
+try {
+  const r = JSON.parse(localStorage.getItem('carnet-de-jeanne-2027-app')) || {};
+  document.documentElement.dataset.couverture = r.couverture || 'vert';
+  document.documentElement.dataset.theme = r.theme === 'sombre' || (r.theme !== 'clair' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'sombre' : 'clair';
+} catch (_) {}
+</script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-vue="jour">
@@ -48,16 +56,18 @@
   <section class="page page-jour" aria-labelledby="date">
     <header class="barre">
       <div class="barre-titre">
-        <p class="cursive">Le carnet de Jeanne</p>
+        <p class="cursive" id="titre-semaine">Le carnet de Jeanne</p>
         <button type="button" id="aujourdhui" class="pastille">Aujourd’hui</button>
       </div>
       <div class="semaines" id="semaines" role="group" aria-label="Choisir un jour"></div>
     </header>
     <div class="defile" id="defile-jour">
       <div class="feuille" id="feuille-jour">
-        <p class="note" id="note" role="img" hidden></p>
-        <h2 id="date" tabindex="-1"></h2>
-        <p class="consigne" id="consigne"></p>
+        <div class="tete">
+          <h2 id="date" tabindex="-1"></h2>
+          <p class="consigne" id="consigne">Colorie les carreaux au doigt</p>
+          <p class="note" id="note" role="img" hidden><svg viewBox="0 0 100 70" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M70 6C38-1 7 11 5 34c-2 22 26 32 52 30 24-2 40-14 38-33C93 12 66 3 36 9"/></svg><b></b><small>/20</small></p>
+        </div>
         <form id="notation" autocomplete="off"></form>
         <label class="titre-texte" for="texte">Ce que je retiens</label>
         <textarea id="texte" rows="5" maxlength="4000" placeholder="Écris ici…"></textarea>

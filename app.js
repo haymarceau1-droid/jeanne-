@@ -8,6 +8,9 @@ const SEMAINE = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 
 
 // Critères cochés au départ, puis autres idées proposées à l'accueil.
 const CRITERES_DEPART = ['Humeur', 'Énergie', 'Sommeil', 'Moments partagés', 'Temps pour moi', 'Travail'];
+// Ce que veut dire chaque nombre de carreaux, quel que soit le critère.
+const NIVEAUX = ['', 'Nuit noire', 'Temps gris', 'Éclaircies', 'Beau temps', 'Grand soleil'];
+const COUVERTURES = { vert: ['Vert', '#1E7A63'], bleu: ['Bleu', '#2A5DA8'], prune: ['Prune', '#6B3F8C'], cerise: ['Cerise', '#A12D52'], ardoise: ['Ardoise', '#44505F'] };
 const AUTRES_IDEES = ['Sport', 'Repas', 'Calme', 'Créativité', 'Famille', 'Amour', 'Nature', 'Lecture'];
 
 const SUR_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -149,7 +152,7 @@ function enregistrer() {
 
 let carnet = charger();
 // accueil : premier lancement terminé ; code : sauvegarde en ligne active ; refus : proposée et refusée.
-let app = { accueil: false, code: '', version: 0, aEnvoyer: false, derniere: 0, refus: false };
+let app = { accueil: false, code: '', version: 0, aEnvoyer: false, derniere: 0, refus: false, theme: 'auto', couverture: 'vert' };
 try { Object.assign(app, JSON.parse(localStorage.getItem(CLE_APP)) || {}); } catch (_) { /* valeurs de départ */ }
 let choisi = dernierJour();
 let filtre = 'note';
@@ -223,14 +226,28 @@ function afficherSemaine(defiler = true) {
     b.setAttribute('aria-label', `${dateLongue(c)}${m ? `, ${nombre(sur20(m))} sur 20` : ''}`);
     if (c === choisi) { b.setAttribute('aria-current', 'date'); cible = b; } else b.removeAttribute('aria-current');
   });
-  $('aujourdhui').hidden = choisi === limite;
   if (defiler && cible) {
     const boite = $('semaines');
     const x = cible.parentElement.offsetLeft - boite.firstElementChild.offsetLeft;
     if (Math.abs(boite.scrollLeft - x) > 2) boite.scrollTo({ left: x, behavior: pret && !sansMouvement.matches ? 'smooth' : 'instant' });
   }
+  titreSemaine();
 }
-$('aujourdhui').addEventListener('click', () => tournerVers(dernierJour()));
+$('aujourdhui').addEventListener('click', () => {
+  if (choisi === dernierJour()) afficherSemaine(); else tournerVers(dernierJour());
+});
+
+// En feuilletant les semaines, le titre indique le mois affiché.
+function titreSemaine() {
+  const boite = $('semaines');
+  const semaine = boite.children[Math.round(boite.scrollLeft / boite.clientWidth)];
+  const jours = semaine ? [...semaine.querySelectorAll('button')].map((b) => b.dataset.jour) : [];
+  const ici = !jours.length || jours.includes(choisi);
+  const mois = [...new Set(jours.map((c) => MOIS[lire(c).getMonth()]))];
+  $('titre-semaine').textContent = ici ? 'Le carnet de Jeanne' : majuscule(mois.join(' et '));
+  $('aujourdhui').hidden = ici && choisi === dernierJour();
+}
+$('semaines').addEventListener('scroll', titreSemaine, { passive: true });
 
 /* ---------- Journée ---------- */
 
@@ -238,21 +255,18 @@ function afficherNote(anime) {
   const m = moyenneDuJour(choisi);
   const p = $('note');
   const avant = p.hidden;
-  p.hidden = m === null;
-  if (m !== null) {
-    p.replaceChildren(el('b', { textContent: nombre(sur20(m)) }), el('small', { textContent: '20' }));
-    p.setAttribute('aria-label', `Note du jour : ${nombre(sur20(m))} sur 20`);
-  }
+  const avantComplete = p.classList.contains('complete');
   const { notes } = journee(choisi);
-  const reste = actifs().filter((c) => !notes[c.id]).length;
-  const avantComplet = $('consigne').dataset.reste;
-  $('consigne').dataset.reste = reste;
-  $('consigne').textContent = m === null ? 'Colorie les carreaux au doigt.'
-    : reste ? `Encore ${reste} ${reste > 1 ? 'critères' : 'critère'}.` : 'Journée complète.';
-  // La note se pose au stylo rouge à la première couleur, puis quand la journée est complète.
-  if (anime && m !== null && (avant || (!reste && avantComplet !== '0'))) {
-    animer(p, [{ transform: 'rotate(8deg) scale(1.7)', opacity: 0 }, { transform: 'rotate(-6deg) scale(1)', opacity: 1 }], 260);
-  }
+  const complete = m !== null && actifs().every((c) => notes[c.id]);
+  p.hidden = m === null;
+  $('consigne').hidden = m !== null;
+  p.classList.toggle('complete', complete);
+  // Le cercle se trace au stylo rouge quand tous les critères sont notés.
+  p.classList.toggle('trace', complete && anime && !avantComplete);
+  if (m === null) return;
+  p.querySelector('b').textContent = nombre(sur20(m));
+  p.setAttribute('aria-label', `Note du jour : ${nombre(sur20(m))} sur 20${complete ? ', journée complète' : ''}`);
+  if (anime && avant) animer(p, [{ transform: 'rotate(6deg) scale(1.6)', opacity: 0 }, { transform: 'rotate(-4deg)', opacity: 1 }], 260);
 }
 
 function colorier(champ, v, anime) {
@@ -267,17 +281,19 @@ function creerChamp(critere) {
   const carreaux = el('div', { className: 'carreaux' });
   for (let v = 1; v <= 5; v++) {
     const radio = el('input', { type: 'radio', name: critere.id, value: v });
-    radio.setAttribute('aria-label', `${v} sur 5`);
+    radio.setAttribute('aria-label', `${v} sur 5, ${NIVEAUX[v].toLowerCase()}`);
     carreaux.append(el('span', { className: 'carreau' }, radio, el('span', { className: 'crayon' })));
   }
   const nom = el('span', { className: 'critere-nom', textContent: critere.nom, id: `nom-${critere.id}` });
-  const champ = el('fieldset', {}, nom, carreaux);
+  const mot = el('span', { className: 'critere-mot' });
+  const champ = el('fieldset', {}, el('div', { className: 'critere' }, nom, mot), carreaux);
   champ.setAttribute('role', 'radiogroup');
   champ.setAttribute('aria-labelledby', nom.id);
 
   const actuelle = () => journee(choisi).notes[critere.id] || 0;
   const montrer = (v, anime) => {
     colorier(champ, v, anime);
+    mot.textContent = NIVEAUX[v];
     champ.querySelectorAll('input').forEach((r) => { r.checked = Number(r.value) === v; });
   };
   const noter = (v) => {
@@ -324,7 +340,8 @@ function creerChamp(critere) {
 }
 
 function afficherJour() {
-  $('date').textContent = majuscule(dateLongue(choisi));
+  const d = lire(choisi);
+  $('date').replaceChildren(el('span', { textContent: `${majuscule(SEMAINE[d.getDay()])} ` }), el('small', { textContent: `${quantieme(d.getDate())} ${MOIS[d.getMonth()]}` }));
   $('notation').replaceChildren(...actifs().map(creerChamp));
   const t = $('texte');
   if (document.activeElement !== t || t.dataset.jour !== choisi) t.value = journee(choisi).texte;
@@ -511,6 +528,94 @@ function apercu(c) {
 
 /* ---------- Bilan ---------- */
 
+const MOIS_DE = MOIS.map((m) => (/^[ao]/.test(m) ? `d’${m}` : `de ${m}`));
+
+// La courbe des 30 derniers jours, tracée à l'encre sur le papier : un carreau = 4 points.
+function creerCourbe() {
+  const NB = 30;
+  const fin = lire(dernierJour());
+  const jours = [];
+  for (let i = NB - 1; i >= 0; i--) {
+    const d = new Date(fin); d.setDate(d.getDate() - i);
+    const c = d.getFullYear() === ANNEE ? cleDe(d) : null;
+    jours.push({ c, m: c && moyenneDuJour(c) });
+  }
+  const points = jours.map((j, i) => ({ ...j, x: ((i + 0.5) / NB) * 120, y: j.m ? (5 - j.m) * 10 : 0 })).filter((p) => p.m);
+  if (points.length < 3) return [];
+
+  const NS = 'http://www.w3.org/2000/svg';
+  const svgEl = (nom, attributs) => { const n = document.createElementNS(NS, nom); for (const [k, v] of Object.entries(attributs)) n.setAttribute(k, v); return n; };
+  const svg = svgEl('svg', { viewBox: '0 0 120 40', class: 'trace-courbe', role: 'img', tabindex: 0 });
+  // Le trait passe en pointillé quand des journées manquent.
+  let d = '';
+  let trous = '';
+  points.forEach((p, i) => {
+    const suite = i && decaler(points[i - 1].c, 1) === p.c;
+    d += `${suite ? 'L' : 'M'}${p.x.toFixed(2)} ${p.y.toFixed(2)}`;
+    if (i && !suite) trous += `M${points[i - 1].x.toFixed(2)} ${points[i - 1].y.toFixed(2)}L${p.x.toFixed(2)} ${p.y.toFixed(2)}`;
+  });
+  const repere = svgEl('line', { y1: 0, y2: 40, class: 'repere', visibility: 'hidden' });
+  svg.append(repere, svgEl('path', { d: trous, class: 'trous' }), svgEl('path', { d, class: 'encre' }));
+  points.forEach((p) => { p.rond = svgEl('circle', { cx: p.x, cy: p.y, r: 1.55, class: `n${niveau(p.m)}` }); svg.append(p.rond); });
+
+  const moyenneGenerale = `${nombre(sur20(moyenne(points.map((p) => p.m))))} sur 20 en moyenne`;
+  const lecture = el('p', { className: 'lecture' });
+  const dire30 = () => lecture.replaceChildren(el('strong', { textContent: moyenneGenerale }), ' sur 30 jours');
+  dire30();
+  svg.setAttribute('aria-label', `Note des 30 derniers jours : ${moyenneGenerale}. Flèches gauche et droite pour lire chaque jour.`);
+
+  let vise = null;
+  const viser = (p) => {
+    vise?.rond.setAttribute('r', 1.55);
+    vise = p;
+    repere.setAttribute('visibility', p ? 'visible' : 'hidden');
+    if (!p) { dire30(); return; }
+    p.rond.setAttribute('r', 2.4);
+    repere.setAttribute('x1', p.x); repere.setAttribute('x2', p.x);
+    lecture.replaceChildren(el('strong', { textContent: `${nombre(sur20(p.m))} sur 20` }), ` ${dateLongue(p.c)}`);
+  };
+  const auDoigt = (e) => {
+    const r = svg.getBoundingClientRect();
+    const x = ((e.clientX - r.left) / r.width) * 120;
+    viser(points.reduce((a, b) => (Math.abs(b.x - x) < Math.abs(a.x - x) ? b : a)));
+  };
+  svg.addEventListener('pointerdown', auDoigt);
+  svg.addEventListener('pointermove', auDoigt);
+  svg.addEventListener('pointerleave', () => viser(null));
+  svg.addEventListener('pointercancel', () => viser(null));
+  svg.addEventListener('blur', () => viser(null));
+  svg.addEventListener('keydown', (e) => {
+    const pas = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (!pas) return;
+    e.preventDefault();
+    const i = vise ? points.indexOf(vise) + pas : points.length - 1;
+    viser(points[Math.min(points.length - 1, Math.max(0, i))]);
+  });
+  lecture.setAttribute('aria-live', 'polite');
+
+  const echelle = el('div', { className: 'echelle' }, el('span', { textContent: '20' }), el('span', { textContent: '12' }), el('span', { textContent: '4' }));
+  echelle.setAttribute('aria-hidden', 'true');
+  return [lecture, el('div', { className: 'courbe' }, echelle, svg)];
+}
+
+// Ce qui a le plus bougé depuis le mois dernier, s'il y a assez de journées pour comparer.
+function creerTendances() {
+  const mois = lire(dernierJour()).getMonth();
+  if (!mois) return [];
+  const moyenneDuMois = (m, id) => {
+    const v = Object.keys(carnet.jours).filter((c) => lire(c).getMonth() === m).map((c) => journee(c).notes[id]).filter(Boolean);
+    return v.length >= 5 ? moyenne(v) : null;
+  };
+  const ecarts = actifs().map((c) => {
+    const [avant, maintenant] = [moyenneDuMois(mois - 1, c.id), moyenneDuMois(mois, c.id)];
+    return { nom: c.nom, ecart: avant === null || maintenant === null ? 0 : Math.round((maintenant - avant) * 10) / 10 };
+  }).filter((t) => Math.abs(t.ecart) >= 0.2).sort((a, b) => Math.abs(b.ecart) - Math.abs(a.ecart)).slice(0, 3);
+  if (!ecarts.length) return [];
+  return [el('h3', { textContent: `Depuis le mois ${MOIS_DE[mois - 1]}` }),
+    el('ul', { className: 'tendances' }, ...ecarts.map((t) => el('li', {}, el('span', { textContent: t.nom }),
+      el('strong', { textContent: `${t.ecart > 0 ? 'en hausse, +' : 'en baisse, −'}${nombre(Math.abs(t.ecart))}` }))))];
+}
+
 function afficherBilan() {
   const boite = $('bilan');
   const dates = Object.keys(carnet.jours).filter((c) => moyenneDuJour(c) !== null).sort();
@@ -551,7 +656,7 @@ function afficherBilan() {
     b.addEventListener('click', () => (grandEcran.matches ? choisir(c) : apercu(c)));
     return el('li', {}, b);
   }));
-  boite.replaceChildren(tableau, el('h3', { textContent: 'Les plus belles journées' }), liste);
+  boite.replaceChildren(...creerCourbe(), ...creerTendances(), el('h3', { className: 'titre-tableau', textContent: 'Mois par mois' }), tableau, el('h3', { textContent: 'Les plus belles journées' }), liste);
 
   // Le jour de la semaine préféré n'a de sens qu'avec un peu de recul.
   if (dates.length >= 21) {
@@ -607,6 +712,25 @@ function afficherReglages() {
       rangee('J’ai déjà un code', tiroirSaisieCode),
     ], 'Pour retrouver ton carnet si tu changes de téléphone. Pour l’instant, il n’existe que sur cet appareil.'));
   }
+
+  const choixTheme = el('div', { className: 'segments' }, ...[['auto', 'Auto'], ['clair', 'Clair'], ['sombre', 'Sombre']].map(([id, nom]) => {
+    const b = bouton(nom, '', () => { app.theme = id; ecrireLocal(); habiller(); afficherReglages(); });
+    b.setAttribute('aria-pressed', (app.theme || 'auto') === id);
+    return b;
+  }));
+  const choixCouverture = el('div', { className: 'pastilles' }, ...Object.entries(COUVERTURES).map(([id, [nom, couleur]]) => {
+    const b = bouton('', '', () => { app.couverture = id; ecrireLocal(); habiller(); afficherReglages(); });
+    b.style.setProperty('--pastille', couleur);
+    b.setAttribute('aria-label', nom);
+    b.setAttribute('aria-pressed', app.couverture === id);
+    return b;
+  }));
+  choixTheme.setAttribute('role', 'group'); choixTheme.setAttribute('aria-label', 'Papier');
+  choixCouverture.setAttribute('role', 'group'); choixCouverture.setAttribute('aria-label', 'Couverture');
+  groupes.push(groupe('Apparence', [
+    el('div', { className: 'rangee' }, el('span', { textContent: 'Papier' }), choixTheme),
+    el('div', { className: 'rangee' }, el('span', { textContent: 'Couverture' }), choixCouverture),
+  ]));
 
   groupes.push(groupe('Fichier de sauvegarde', [
     rangee('Exporter le carnet', exporter),
@@ -885,7 +1009,11 @@ tiroir.addEventListener('close', () => document.body.append($('message')));
 
 const accueil = $('accueil');
 
+const TOURNER = [{ transform: 'perspective(1400px) rotateY(0)' }, { transform: 'perspective(1400px) rotateY(-105deg)' }];
+
+// Chaque étape est une page : la précédente se tourne et découvre la suivante.
 function etape(nom, ...contenu) {
+  const ancienne = accueil.open ? el('div', { className: `${accueil.className} tournee` }, ...accueil.childNodes) : null;
   accueil.className = `plein etape-${nom}`;
   accueil.replaceChildren(...contenu);
   const h2 = accueil.querySelector('h2');
@@ -893,13 +1021,20 @@ function etape(nom, ...contenu) {
   if (!accueil.open) accueil.showModal();
   h2?.focus();
   accueil.scrollTop = 0;
+  if (ancienne) {
+    ancienne.inert = true;
+    ancienne.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
+    accueil.append(ancienne);
+    animer(ancienne, TOURNER, 650, 'cubic-bezier(.5, 0, .3, 1)').then(() => ancienne.remove());
+  }
 }
 
 function finirAccueil() {
   app.accueil = true;
   ecrireLocal();
   toutAfficher();
-  animer(accueil, [{ transform: 'none' }, { transform: 'translateX(-100%)' }], 380, 'cubic-bezier(.6, 0, .3, 1)').then(() => accueil.close());
+  accueil.classList.add('part');
+  animer(accueil, TOURNER, 700, 'cubic-bezier(.5, 0, .3, 1)').then(() => accueil.close());
 }
 
 function accueillir(depart = 'couverture') {
@@ -967,6 +1102,18 @@ function accueillir(depart = 'couverture') {
     bouton('Ne pas sauvegarder en ligne', 'lien', () => { app.refus = true; finirAccueil(); }));
 }
 accueil.addEventListener('cancel', (e) => e.preventDefault());
+
+/* ---------- Apparence ---------- */
+
+const nuit = matchMedia('(prefers-color-scheme: dark)');
+function habiller() {
+  if (!COUVERTURES[app.couverture]) app.couverture = 'vert';
+  const { dataset } = document.documentElement;
+  dataset.couverture = app.couverture;
+  dataset.theme = app.theme === 'sombre' || (app.theme !== 'clair' && nuit.matches) ? 'sombre' : 'clair';
+  document.querySelector('meta[name="theme-color"]').content = getComputedStyle(document.body).backgroundColor;
+}
+nuit.addEventListener('change', habiller);
 
 /* ---------- Navigation ---------- */
 
@@ -1042,6 +1189,7 @@ addEventListener('storage', (e) => {
 /* ---------- Démarrage ---------- */
 
 let pret = false;
+habiller();
 construireSemaines();
 construireGrille();
 toutAfficher();

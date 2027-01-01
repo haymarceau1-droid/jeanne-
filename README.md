@@ -4,8 +4,8 @@ Une PWA iPhone pour noter chaque journée de 2027 selon plusieurs critères.
 
 - **Journée** : 1 à 5 carreaux à colorier par critère, une note sur 20 dans la marge, quelques lignes de texte. On glisse pour changer de jour.
 - **Année** : les 365 jours sur une page, coloriés selon la note du jour ou un critère.
-- **Bilan** : moyennes par critère et par mois, plus belles journées.
-- **Réglages** : critères, sauvegarde en ligne, export et import d'un fichier.
+- **Bilan** : courbe des 30 derniers jours, évolution depuis le mois précédent, moyennes par critère et par mois, plus belles journées.
+- **Réglages** : critères, couleur de couverture, papier clair ou sombre, sauvegarde en ligne, export et import d'un fichier.
 
 ## Mise en ligne (Vercel)
 

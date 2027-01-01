@@ -1,5 +1,5 @@
 // Le carnet s'ouvre aussi sans connexion : réseau d'abord, copie locale s'il est absent ou trop lent.
-const CACHE = 'carnet-v2';
+const CACHE = 'carnet-v3';
 const FICHIERS = ['./', 'style.css', 'app.js', 'synchro.js', 'manifest.webmanifest', 'crayon-1.svg', 'crayon-2.svg', 'crayon-3.svg',
   'fonts/playwrite.woff2', 'fonts/andika-400.woff2', 'fonts/andika-700.woff2', 'icons/icone-192.png'];
 
